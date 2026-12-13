@@ -144,18 +144,23 @@ private fun BlurCardSurface(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(cornerRadiusDp.dp)
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .then(
-                if (enabled) Modifier.drawBackdrop(
-                    backdrop = backdrop,
-                    shape = { shape },
-                    effects = { blur(28.dp.toPx()) },
-                ) else Modifier
-            )
-            .background(if (enabled) backgroundColor else backgroundColor.copy(alpha = 1f))
-            .padding(horizontal = 24.dp, vertical = 8.dp),
-        content = content
-    )
+    // ponytail: 卡片是纯 Column，不像 Surface 会自动下发 contentColor；
+    // 而 ExamScreen 的详情弹层挂在 Scaffold 之外，LocalContentColor 会退回默认 Black，
+    // 深色模式下标题/详情值就成了黑字压深底。这里显式下发 onSurface 一并修掉。
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Column(
+            modifier = modifier
+                .clip(shape)
+                .then(
+                    if (enabled) Modifier.drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { shape },
+                        effects = { blur(28.dp.toPx()) },
+                    ) else Modifier
+                )
+                .background(if (enabled) backgroundColor else backgroundColor.copy(alpha = 1f))
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            content = content
+        )
+    }
 }
