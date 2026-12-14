@@ -168,16 +168,24 @@ object ScheduleResolver {
             val colorAssignment = colorAssignments.get(item, week, colorGroupMode, diffColorPerWeek)
 
             fun addBlock(start: Int, span: Int) {
-                val startLine = if (item.isExam) {
-                    timeToGridLine(item.customStartTime, getStartTime, getEndTime, periodsPerDay)
+                var startLine: Float
+                var endLine: Float
+                if (item.isExam) {
+                    // ponytail: 网格只有课次行、没有午休这类空档的行高，空档被压成一条分界线。
+                    // 考试时间整段落在空档里时（如 13:00-14:10 夹在 12:00 与 14:40 之间），
+                    // 首末会被压到同一条线，只剩 0.25 行的薄片，标签之外什么都显示不出来。
+                    // 这里保证考试块至少占满一节，钳制在网格内，块内的考试标签/课程名/教室才排得下。
+                    val rawStart = timeToGridLine(item.customStartTime, getStartTime, getEndTime, periodsPerDay)
+                    val rawEnd = timeToGridLine(item.customEndTime, getStartTime, getEndTime, periodsPerDay)
+                    startLine = rawStart
+                    endLine = maxOf(rawEnd, rawStart + 1f)
+                    if (endLine > periodsPerDay) {
+                        endLine = periodsPerDay.toFloat()
+                        startLine = minOf(startLine, endLine - 1f).coerceAtLeast(0f)
+                    }
                 } else {
-                    (start - 1).toFloat()
-                }
-                val endLine = if (item.isExam) {
-                    timeToGridLine(item.customEndTime, getStartTime, getEndTime, periodsPerDay)
-                        .coerceAtLeast(startLine + 0.25f)
-                } else {
-                    startLine + span
+                    startLine = (start - 1).toFloat()
+                    endLine = startLine + span
                 }
                 blocks.add(
                     ScheduleRenderBlock(
