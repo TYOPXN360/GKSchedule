@@ -5,6 +5,8 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.*
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ty.gkschedule.ScheduleViewModel
@@ -47,6 +49,15 @@ class ExamActivity : AppCompatActivity() {
                 val diffColorPerWeek by vm.diffColorPerWeek.collectAsState(initial = false)
                 val selectedWeek by vm.selectedWeek.collectAsState()
 
+                // ponytail: 获取数据的所有反馈（自动重登进度/成功条数/失败原因）走这个消息流，
+                // 独立Activity必须自己收，否则 emit 出来没人展示
+                val snackbarHostState = remember { SnackbarHostState() }
+                LaunchedEffect(Unit) {
+                    vm.messages.collect { message ->
+                        snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short)
+                    }
+                }
+
                 var editingExam by remember { mutableStateOf<ExamEntity?>(null) }
                 var creating by remember { mutableStateOf(initialExamId == 0L) }
 
@@ -85,6 +96,7 @@ class ExamActivity : AppCompatActivity() {
                         onDismissRelogin = { vm.dismissExamReloginDialog() },
                         onRefreshCaptcha = { vm.refreshCaptcha() },
                         onQuickRelogin = { cap -> vm.quickRelogin(cap) },
+                        snackbarHostState = snackbarHostState,
                         onBack = { finish() },
                         blurEnabled = blurEffect
                     )

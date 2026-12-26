@@ -85,6 +85,7 @@ fun ExamScreen(
     onDismissRelogin: () -> Unit = {},
     onRefreshCaptcha: () -> Unit = {},
     onQuickRelogin: (String) -> Unit = {},
+    snackbarHostState: SnackbarHostState? = null,
     onBack: () -> Unit,
     blurEnabled: Boolean = true
 ) {
@@ -109,6 +110,7 @@ fun ExamScreen(
         Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = scaffoldBg,
+        snackbarHost = { if (snackbarHostState != null) SnackbarHost(snackbarHostState) },
         topBar = {
             com.ty.gkschedule.ui.theme.BlurTopBar(
                 title = { Text(stringResource(R.string.exam_schedule_entry), fontWeight = FontWeight.Bold) },

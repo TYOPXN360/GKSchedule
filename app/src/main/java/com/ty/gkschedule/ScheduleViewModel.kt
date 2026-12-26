@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicInteger
 
 private data class ReminderConfig(
     val courses: List<Course>,
@@ -1153,8 +1154,9 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
             if (examReloginInFlight) return
             examReloginInFlight = true
         }
+        // ponytail: 拉取失败触发的重登也要算在同一次"获取"里，转圈直到重登+重拉全部结束
+        beginExamLoading()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            _examLoading.value = true
             try {
                 // ponytail: 自动识别开关关掉（或模型没下载）就不该"自动重登"——没有能提交的验证码，
                 // 直接取一张新码弹框让用户手输，也别白刷三次
@@ -1213,7 +1215,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
                 refreshCaptcha(clearError = false)
             } finally {
                 synchronized(examReloginLock) { examReloginInFlight = false }
-                _examLoading.value = false
+                endExamLoading()
             }
         }
     }
@@ -1221,6 +1223,18 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
     // Exam schedule — backed by Room DB (single source of truth)
     private val _examLoading = MutableStateFlow(false)
     val examLoading: StateFlow<Boolean> = _examLoading
+    // ponytail: 获取和自动重登共用转圈——嵌套时用计数，别让内层 finally 提前把转圈关掉
+    private val examLoadingCount = AtomicInteger(0)
+    private fun beginExamLoading() {
+        examLoadingCount.incrementAndGet()
+        _examLoading.value = true
+    }
+    private fun endExamLoading() {
+        if (examLoadingCount.decrementAndGet() <= 0) {
+            examLoadingCount.set(0)
+            _examLoading.value = false
+        }
+    }
     // ponytail: 学年/学期由手机时间算出来做初值——进考试页就该是匹配当前日期的值，
     // 不能等 UI 的 LaunchedEffect（会被 init 里恢复的缓存值覆盖，或被异步 DataStore 读到后冲掉）
     private val _examYear = MutableStateFlow(currentExamAcademicYear())
@@ -1246,8 +1260,8 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
         if (java.time.LocalDate.now().monthValue in 2..7) "2" else "1"
 
     fun refreshExamSchedule() {
+        beginExamLoading()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            _examLoading.value = true
             try {
                 // Auto-detect academic year if not set
                 val yearStr = _examYear.value.ifEmpty { currentExamAcademicYear() }
@@ -1284,7 +1298,8 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
                     _messages.emit(app.getString(R.string.msg_exam_fetched, entities.size))
                 }.onFailure { e ->
                     val msg = e.message ?: ""
-                    if (msg.contains("901") || msg.contains("认证失败") || msg.contains("未登录")) {
+                    if (msg.contains("901") || msg.contains("认证失败") || msg.contains("未登录") ||
+                        msg.contains("auth failed", ignoreCase = true) || msg.contains("not logged in", ignoreCase = true)) {
                         android.util.Log.d("GdustApi", "Exam auth failed (901), auto relogin")
                         pendingExamRetry = true
                         // 先别弹框：自动识别+自动重登，失败 3 次才让用户手填
@@ -1297,7 +1312,7 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
             } catch (e: Exception) {
                 _messages.emit(app.getString(R.string.msg_exam_fetch_fail, e.message))
             } finally {
-                _examLoading.value = false
+                endExamLoading()
             }
         }
     }
@@ -1309,6 +1324,8 @@ class ScheduleViewModel(application: Application) : AndroidViewModel(application
     fun saveExams(exams: List<com.ty.gkschedule.data.ExamEntity>) {
         viewModelScope.launch { examDao.insertAll(exams) }
     }
+
+    suspend fun getExamById(id: Long): ExamEntity? = examDao.getExamById(id)
 
     fun deleteExamById(id: Long) {
         viewModelScope.launch {

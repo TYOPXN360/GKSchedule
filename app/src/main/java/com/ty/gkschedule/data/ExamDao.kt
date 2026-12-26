@@ -8,6 +8,9 @@ interface ExamDao {
     @Query("SELECT * FROM exam ORDER BY examDate ASC, examTimeRange ASC")
     fun getAllExams(): Flow<List<ExamEntity>>
 
+    @Query("SELECT * FROM exam WHERE id = :id LIMIT 1")
+    suspend fun getExamById(id: Long): ExamEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(exams: List<ExamEntity>)
 
